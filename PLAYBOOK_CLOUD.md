@@ -61,8 +61,9 @@ git push -q || true
   먼저 확인하고, 부족하면 화질을 낮춰서(`hls-hd4k` 등) 재시도
 
 ## 5. 이메일 발송
+PDF와 하이라이트 클립을 함께 첨부한다 (스크립트가 용량 초과분은 자동으로 제외):
 ```
-python /tmp/soop-watch/scripts/send_report_email.py <pdf_path> "<제목>" "<본문>"
+python /tmp/soop-watch/scripts/send_report_email.py <pdf_path> "<제목>" "<본문>" <clip1_path> <clip2_path> ...
 ```
 
 ## 6. 상태 커밋 (반드시 수행)

@@ -75,11 +75,12 @@ python C:\Users\mthen\soop-watch\scripts\extract_highlights.py <video_path> <hig
 자동 관리).
 
 ## 6. 이메일 발송
+PDF와 하이라이트 클립(원본 16:9 버전 위주, 상위 몇 개)을 **함께** 첨부해서 보낸다:
 ```
-python C:\Users\mthen\soop-watch\scripts\send_report_email.py <pdf_path> "[SOOP 경량분석] <제목> (<날짜>)" "<본문>"
+python C:\Users\mthen\soop-watch\scripts\send_report_email.py <pdf_path> "[SOOP 경량분석] <제목> (<날짜>)" "<본문>" <clip1> <clip2> ...
 ```
-용량이 크면 클립은 첨부 대신 로컬 경로만 본문에 적고, PDF만 첨부한다 (첨부 총량이 25MB를 넘지 않게
-스크립트가 자동 판단 — send_report_email.py의 확장 버전 참고).
+스크립트가 총 첨부 용량을 자동으로 관리한다(약 18MB 넘어가면 뒤쪽 클립부터 첨부에서 제외하고 본문에
+어떤 파일을 못 보냈는지 남긴다) — PDF는 항상 첨부되고 리포트 발송 자체가 실패하지 않는다.
 
 ## 7. 정리
 `<work_dir>`의 원본 영상과 프레임을 삭제. PDF와 최종 클립은 `reports/`에 보관.
