@@ -6,7 +6,12 @@ no LLM cost. Produces both a 16:9 clip and a simple center-cropped 9:16
 Usage:
   extract_highlights.py <video_path> <highlights.json> <out_dir> [--top N] [--pre-roll S] [--post-roll S]
 
-highlights.json: [{"t": 1234.0, "label": "펜타킬"}, ...]  (t = seconds, absolute video time)
+highlights.json: [{"t": 1234.0, "label": "펜타킬", "pre_roll": 30, "post_roll": 15}, ...]
+(t = seconds, absolute video time. pre_roll/post_roll per-item are optional —
+omit to use the --pre-roll/--post-roll (or built-in default) values. Prefer
+per-item values whenever you've pinpointed the moment precisely, e.g. from an
+exact kill-log game-clock timestamp converted to video time — that lets each
+clip use a tight, accurate window instead of a one-size-fits-all guess.)
 
 IMPORTANT — pre-roll sizing depends on how precisely `t` was located:
   - Timestamps found from coarse sampling (e.g. the light tier's 60s-interval
@@ -99,8 +104,10 @@ def main() -> int:
     for i, hl in enumerate(highlights):
         t = float(hl["t"])
         label = hl.get("label", "")
-        start = t - pre_roll
-        duration = pre_roll + post_roll
+        item_pre = float(hl["pre_roll"]) if "pre_roll" in hl else pre_roll
+        item_post = float(hl["post_roll"]) if "post_roll" in hl else post_roll
+        start = t - item_pre
+        duration = item_pre + item_post
 
         wide_path = out_dir / f"hl_{i:02d}_16x9.mp4"
         vert_path = out_dir / f"hl_{i:02d}_9x16.mp4"
@@ -112,6 +119,8 @@ def main() -> int:
             "index": i,
             "timestamp_seconds": t,
             "label": label,
+            "pre_roll": item_pre,
+            "post_roll": item_post,
             "clip_start_seconds": start,
             "clip_duration_seconds": duration,
             "wide_path": str(wide_path),
