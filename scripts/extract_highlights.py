@@ -35,12 +35,17 @@ from pathlib import Path
 
 DEFAULT_PRE_ROLL = 45.0   # seconds of context before the flagged moment
 DEFAULT_POST_ROLL = 12.0  # seconds after
-# Quality-first CRF encode rather than a fixed low bitrate — a highlight clip
-# that looks bad defeats the point. Email attachment size is no longer a hard
-# constraint since send_report_email.py splits oversized batches into
-# follow-up emails instead of dropping anything.
-CRF = "20"
-PRESET = "medium"
+# Balanced bitrate encode. A pure CRF=20 encode of busy 60fps LoL teamfight
+# footage was tried and produced 80-100MB for a single ~57s clip - Gmail
+# rejects attachments over ~25MB outright (send_report_email.py's batching
+# only spreads MULTIPLE files across emails, it can't split one oversized
+# file). Capping output to 30fps and a fixed video bitrate keeps a ~57s clip
+# around 15-17MB - a clear step up from the original 1200k/60fps attempt
+# (which looked bad) while still reliably fitting in one email.
+OUTPUT_FPS = 30
+VIDEO_BITRATE = "2200k"
+MAXRATE = "2600k"
+BUFSIZE = "4000k"
 
 
 def probe_dimensions(video_path: str) -> tuple[int, int]:
@@ -53,11 +58,14 @@ def probe_dimensions(video_path: str) -> tuple[int, int]:
     return int(w), int(h)
 
 
-def cut_clip(video_path: str, start: float, duration: float, out_path: Path, vf: str | None = None) -> None:
-    cmd = ["ffmpeg", "-y", "-ss", f"{max(0.0, start):.2f}", "-i", video_path, "-t", f"{duration:.2f}"]
-    if vf:
-        cmd += ["-vf", vf]
-    cmd += ["-c:v", "libx264", "-crf", CRF, "-preset", PRESET, "-c:a", "aac", "-b:a", "160k", str(out_path)]
+def cut_clip(video_path: str, start: float, duration: float, out_path: Path, extra_vf: str | None = None) -> None:
+    vf = f"fps={OUTPUT_FPS}" + (f",{extra_vf}" if extra_vf else "")
+    cmd = [
+        "ffmpeg", "-y", "-ss", f"{max(0.0, start):.2f}", "-i", video_path, "-t", f"{duration:.2f}",
+        "-vf", vf,
+        "-c:v", "libx264", "-b:v", VIDEO_BITRATE, "-maxrate", MAXRATE, "-bufsize", BUFSIZE,
+        "-preset", "medium", "-c:a", "aac", "-b:a", "128k", str(out_path),
+    ]
     subprocess.run(cmd, check=True)
 
 
@@ -85,7 +93,7 @@ def main() -> int:
     crop_w = int(height * 9 / 16)
     crop_w -= crop_w % 2
     crop_x = (width - crop_w) // 2
-    vertical_vf = f"crop={crop_w}:{height}:{crop_x}:0,scale=1080:1920"
+    vertical_extra_vf = f"crop={crop_w}:{height}:{crop_x}:0,scale=1080:1920"
 
     manifest = []
     for i, hl in enumerate(highlights):
@@ -98,7 +106,7 @@ def main() -> int:
         vert_path = out_dir / f"hl_{i:02d}_9x16.mp4"
 
         cut_clip(args.video_path, start, duration, wide_path)
-        cut_clip(args.video_path, start, duration, vert_path, vf=vertical_vf)
+        cut_clip(args.video_path, start, duration, vert_path, extra_vf=vertical_extra_vf)
 
         manifest.append({
             "index": i,
