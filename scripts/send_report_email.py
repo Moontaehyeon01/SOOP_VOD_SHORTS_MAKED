@@ -53,8 +53,12 @@ def make_batches(pdf_path: Path, clip_paths: list[Path]) -> list[list[Path]]:
     return batches
 
 
-def send_one(server: smtplib.SMTP, sender: str, recipient: str, subject: str, body: str,
+def send_one(sender: str, app_password: str, recipient: str, subject: str, body: str,
              files: list[Path]) -> None:
+    """Opens a fresh SMTP connection for this single message. Reusing one
+    connection across several large-attachment sends was observed to have
+    Gmail silently swallow the 2nd/3rd message (accepted, never delivered,
+    no bounce) — a fresh connect+login per email avoids that entirely."""
     msg = MIMEMultipart()
     msg["From"] = sender
     msg["To"] = recipient
@@ -65,7 +69,10 @@ def send_one(server: smtplib.SMTP, sender: str, recipient: str, subject: str, bo
             part = MIMEApplication(f.read(), Name=p.name)
         part["Content-Disposition"] = f'attachment; filename="{p.name}"'
         msg.attach(part)
-    server.sendmail(sender, [recipient], msg.as_string())
+    with smtplib.SMTP("smtp.gmail.com", 587) as server:
+        server.starttls()
+        server.login(sender, app_password)
+        server.sendmail(sender, [recipient], msg.as_string())
 
 
 def main() -> int:
@@ -97,18 +104,15 @@ def main() -> int:
     if missing:
         missing_note = "\n\n(경로를 찾지 못해 보내지 못한 파일: " + ", ".join(str(p) for p in missing) + ")"
 
-    with smtplib.SMTP("smtp.gmail.com", 587) as server:
-        server.starttls()
-        server.login(sender, app_password)
-        for i, batch in enumerate(batches, start=1):
-            batch_subject = subject if n == 1 else f"{subject} ({i}/{n})"
-            if i == 1:
-                batch_body = body + missing_note
-                if n > 1:
-                    batch_body += f"\n\n(용량 제한으로 첨부를 {n}통으로 나눠 보냅니다 — 이 메일이 1/{n})"
-            else:
-                batch_body = f"이전 메일({subject})의 나머지 첨부 파일입니다. ({i}/{n})"
-            send_one(server, sender, recipient, batch_subject, batch_body, batch)
+    for i, batch in enumerate(batches, start=1):
+        batch_subject = subject if n == 1 else f"{subject} ({i}/{n})"
+        if i == 1:
+            batch_body = body + missing_note
+            if n > 1:
+                batch_body += f"\n\n(용량 제한으로 첨부를 {n}통으로 나눠 보냅니다 — 이 메일이 1/{n})"
+        else:
+            batch_body = f"이전 메일({subject})의 나머지 첨부 파일입니다. ({i}/{n})"
+        send_one(sender, app_password, recipient, batch_subject, batch_body, batch)
 
     total_files = sum(len(b) for b in batches)
     print(f"EMAIL_SENT_OK:{n} email(s), {total_files} files total, {len(missing)} missing")
