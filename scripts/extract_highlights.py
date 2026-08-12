@@ -4,9 +4,22 @@ no LLM cost. Produces both a 16:9 clip and a simple center-cropped 9:16
 (shorts-style) clip per highlight.
 
 Usage:
-  extract_highlights.py <video_path> <highlights.json> <out_dir> [--top N]
+  extract_highlights.py <video_path> <highlights.json> <out_dir> [--top N] [--pre-roll S] [--post-roll S]
 
 highlights.json: [{"t": 1234.0, "label": "펜타킬"}, ...]  (t = seconds, absolute video time)
+
+IMPORTANT — pre-roll sizing depends on how precisely `t` was located:
+  - Timestamps found from coarse sampling (e.g. the light tier's 60s-interval
+    frames) are only accurate to within that sampling interval, and the
+    on-screen evidence (a kill banner, a scoreboard swing) always shows up
+    AFTER the actual action already happened. Using a short pre-roll there
+    cuts the clip's own highlight off — the moment ends up entirely before
+    the clip starts. Default pre-roll here is deliberately large (45s) to
+    cover that. If your source timestamps came from 1s-dense frames (the
+    deep-tier PLAYBOOK.md pass), you can safely pass --pre-roll 8 or so.
+  - When in doubt, err toward a larger --pre-roll — a clip that starts a
+    few seconds too early is much less broken than one that starts after
+    the highlight is already over.
 
 Output files per highlight i (0-indexed, ranked by input order):
   <out_dir>/hl_{i:02d}_16x9.mp4
@@ -20,9 +33,9 @@ import json
 import subprocess
 from pathlib import Path
 
-PRE_ROLL = 8.0    # seconds of context before the flagged moment
-POST_ROLL = 15.0  # seconds after
-TARGET_BITRATE = "2500k"  # keeps a ~23s clip comfortably under Gmail's 25MB limit
+DEFAULT_PRE_ROLL = 45.0   # seconds of context before the flagged moment
+DEFAULT_POST_ROLL = 12.0  # seconds after
+TARGET_BITRATE = "1200k"  # ~9-10MB for a ~57s clip at default pre/post-roll
 
 
 def probe_dimensions(video_path: str) -> tuple[int, int]:
@@ -49,7 +62,12 @@ def main() -> int:
     ap.add_argument("highlights_json")
     ap.add_argument("out_dir")
     ap.add_argument("--top", type=int, default=5, help="max number of highlights to render")
+    ap.add_argument("--pre-roll", type=float, default=DEFAULT_PRE_ROLL,
+                     help=f"seconds before t to start the clip (default {DEFAULT_PRE_ROLL})")
+    ap.add_argument("--post-roll", type=float, default=DEFAULT_POST_ROLL,
+                     help=f"seconds after t to end the clip (default {DEFAULT_POST_ROLL})")
     args = ap.parse_args()
+    pre_roll, post_roll = args.pre_roll, args.post_roll
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -68,8 +86,8 @@ def main() -> int:
     for i, hl in enumerate(highlights):
         t = float(hl["t"])
         label = hl.get("label", "")
-        start = t - PRE_ROLL
-        duration = PRE_ROLL + POST_ROLL
+        start = t - pre_roll
+        duration = pre_roll + post_roll
 
         wide_path = out_dir / f"hl_{i:02d}_16x9.mp4"
         vert_path = out_dir / f"hl_{i:02d}_9x16.mp4"
