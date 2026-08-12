@@ -35,7 +35,12 @@ from pathlib import Path
 
 DEFAULT_PRE_ROLL = 45.0   # seconds of context before the flagged moment
 DEFAULT_POST_ROLL = 12.0  # seconds after
-TARGET_BITRATE = "1200k"  # ~9-10MB for a ~57s clip at default pre/post-roll
+# Quality-first CRF encode rather than a fixed low bitrate — a highlight clip
+# that looks bad defeats the point. Email attachment size is no longer a hard
+# constraint since send_report_email.py splits oversized batches into
+# follow-up emails instead of dropping anything.
+CRF = "20"
+PRESET = "medium"
 
 
 def probe_dimensions(video_path: str) -> tuple[int, int]:
@@ -52,7 +57,7 @@ def cut_clip(video_path: str, start: float, duration: float, out_path: Path, vf:
     cmd = ["ffmpeg", "-y", "-ss", f"{max(0.0, start):.2f}", "-i", video_path, "-t", f"{duration:.2f}"]
     if vf:
         cmd += ["-vf", vf]
-    cmd += ["-c:v", "libx264", "-b:v", TARGET_BITRATE, "-c:a", "aac", "-b:a", "128k", str(out_path)]
+    cmd += ["-c:v", "libx264", "-crf", CRF, "-preset", PRESET, "-c:a", "aac", "-b:a", "160k", str(out_path)]
     subprocess.run(cmd, check=True)
 
 
